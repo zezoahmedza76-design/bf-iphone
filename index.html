@@ -26,7 +26,11 @@
   h1{font-size:24px;margin:20px 0 6px;font-weight:700}
   p{color:var(--mut);font-size:15px;line-height:1.7;margin:0 0 18px;max-width:340px}
   ol{list-style:none;padding:0;margin:6px 0 22px;width:100%;max-width:360px;text-align:right}
-  ol li{display:flex;gap:12px;align-items:center;padding:13px 14px;margin-bottom:10px;border-radius:16px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.2);font-size:15px;line-height:1.5}
+  ol li{display:flex;gap:12px;align-items:center;padding:10px 4px;font-size:15px;line-height:1.5;border-bottom:1px solid rgba(255,255,255,.15)}
+  .down{position:fixed;left:50%;bottom:calc(8px + env(safe-area-inset-bottom));transform:translateX(-50%);text-align:center;font-size:13px;color:var(--gold);animation:b 1.4s ease-in-out infinite}
+  .down b{display:block;font-size:30px;line-height:1}
+  @keyframes b{50%{transform:translate(-50%,8px)}}
+  @media (prefers-reduced-motion:reduce){.down{animation:none}}
   ol li b{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#5A0B47;font-size:14px}
   ol li svg{flex:none;margin-inline-start:auto}
   .btn{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;max-width:360px;padding:15px 18px;border-radius:16px;font-weight:700;font-size:16px;text-align:center}
@@ -61,7 +65,8 @@
   var PLUS = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>';
 
   function openApp(token) {
-    var u = C.page || '';
+    var u = C.page || '', me = LS.get('bf_tok');
+    if (me && /^[A-Za-z0-9_-]{8,64}$/.test(me)) u = u.replace('me=login', 'me=' + me);   // داخل قبل كده: من غير HR تاني
     if (token) u += (u.indexOf('?') < 0 ? '?' : '&') + 'push=' + encodeURIComponent(token);
     ui.innerHTML = '<div class="scr">' + ICON + '<div class="spin" role="status" aria-label="بيفتح"></div></div>';
     fr.onload = function () { fr.style.display = 'block'; ui.innerHTML = ''; };
@@ -72,11 +77,12 @@
   // تثبيت على الشاشة الرئيسية (الإشعارات على الآيفون مش بتشتغل غير من الأيقونة)
   function installView() {
     ui.innerHTML = '<div class="scr">' + ICON + '<h1>نزّل الأبلكيشن على الآيفون</h1>' +
-      '<p>عشان توصلك الإشعارات، لازم تفتحه من أيقونة على الشاشة الرئيسية. من Safari:</p>' +
+      '<p>دي خطوات تعملها من Safari نفسه، مش زراير هنا:</p>' +
       '<ol><li><b>1</b><span>دوس على زرار المشاركة</span>' + SHARE + '</li>' +
       '<li><b>2</b><span>اختار «Add to Home Screen» وبعدها «Add»</span>' + PLUS + '</li>' +
       '<li><b>3</b><span>افتح الأبلكيشن من الأيقونة الجديدة</span></li></ol>' +
-      '<button class="btn sec" id="skip">افتحه من غير تنزيل (من غير إشعارات)</button></div>';
+      '<button class="btn sec" id="skip">افتحه من غير تنزيل (من غير إشعارات)</button>' +
+      '<div class="down" aria-hidden="true">زرار المشاركة في شريط Safari تحت<b>↓</b></div></div>';
     document.getElementById('skip').onclick = function () { openApp(''); };
   }
 
@@ -112,6 +118,20 @@
     };
     document.getElementById('later').onclick = function () { LS.set('bf_later', String(Date.now())); openApp(''); };
   }
+
+  // صفحة الأبلكيشن بتبعتلنا مفتاح الدخول وآخر بيانات (الآيفون بيمسح اللي جواها)، وإحنا بنرجعهملها أول ما تفتح
+  window.addEventListener('message', function (e) {
+    if (!/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.googleusercontent\.com$/.test(e.origin) || !e.data || !e.data.bf) return;
+    var m = e.data;
+    if (m.bf === 'tok' && m.t) { LS.set('bf_tok', m.t); }
+    else if (m.bf === 'd' && m.t && m.t === LS.get('bf_tok')) { try { LS.set('bf_d', JSON.stringify(m.d)); } catch (x) {} }
+    else if (m.bf === 'out') { try { localStorage.removeItem('bf_tok'); localStorage.removeItem('bf_d'); } catch (x) {} }
+    else if (m.bf === 'ready') {
+      var d = null; try { d = JSON.parse(LS.get('bf_d') || 'null'); } catch (x) {}
+      if (d && m.t && m.t === LS.get('bf_tok')) { try { e.source.postMessage({ bf: 'd', t: m.t, d: d }, e.origin); } catch (x) {} }
+      fr.style.display = 'block'; ui.innerHTML = '';
+    }
+  });
 
   navigator.serviceWorker && navigator.serviceWorker.addEventListener('message', function (e) {
     if (e.data && e.data.bf === 'reload' && fr.src) fr.src = fr.src;   // دوس على إشعار = الصفحة تتحدث
