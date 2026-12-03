@@ -38,6 +38,8 @@
   .sec{color:var(--mut);font-weight:500;font-size:14px;margin-top:10px}
   .btn:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
   .msg{color:var(--gold);font-size:13.5px;min-height:20px;margin-top:12px}
+  #pov{position:fixed;inset:0;z-index:5;display:none;background:rgba(40,10,36,.72);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+  #pov.on{display:block}
   .spin{width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;animation:s 1s linear infinite;margin-top:22px}
   @keyframes s{to{transform:rotate(360deg)}}
   @media (prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
@@ -46,6 +48,7 @@
 </head>
 <body>
 <main id="ui"></main>
+<div id="pov" role="dialog" aria-modal="true" aria-label="الإشعارات"></div>
 <iframe id="frame" title="شكاوي بريدفاست" allow="clipboard-write"></iframe>
 
 <script>
@@ -105,6 +108,31 @@
   }
 
   // أول مرة: نطلب الإذن بدوسة من الموظف (الآيفون مش بيسمح غير كده)
+  // من جوه الأبلكيشن: «الإشعارات مقفولة، دوس تشغّلها» = شاشة صغيرة فوق الصفحة فيها الزرار (الآيفون محتاج دوسة هنا)
+  var pov = document.getElementById('pov');
+  function pushOverlay() {
+    var why = !isIOS ? '' : !standalone ? 'افتح الأبلكيشن من الأيقونة اللي على الشاشة الرئيسية، مش من Safari.' :
+      !canPush ? 'الآيفون ده محتاج تحديث: الإشعارات بتشتغل من iOS 16.4 وطالع (Settings ← General ← Software Update).' :
+      Notification.permission === 'denied' ? 'الإشعارات مقفولة من إعدادات الآيفون: Settings ← Notifications ← Breadfast ← Allow Notifications، وبعدها افتح الأبلكيشن تاني.' : '';
+    pov.innerHTML = '<div class="scr">' + ICON + '<h1>شغّل الإشعارات</h1>' +
+      (why ? '<p>' + why + '</p>' : '<p>عشان يوصلك تنبيه أول ما تيجي شكوى عليك أو رسالة من المشرف، حتى والأبلكيشن مقفول.</p><button class="btn pri" id="pon">شغّل الإشعارات</button>') +
+      '<button class="btn sec" id="poff">' + (why ? 'تمام' : 'بعدين') + '</button><div class="msg" id="pm" role="alert"></div></div>';
+    pov.classList.add('on');
+    document.getElementById('poff').onclick = function () { pov.classList.remove('on'); };
+    var on = document.getElementById('pon');
+    if (on) on.onclick = function () {
+      on.textContent = '…'; on.disabled = true;
+      var m = document.getElementById('pm');
+      Notification.requestPermission().then(function (p) {
+        if (p !== 'granted') { m.textContent = 'ماتشغّلتش. تقدر تشغلها من Settings ← Notifications ← Breadfast.'; on.textContent = 'شغّل الإشعارات'; on.disabled = false; return; }
+        getToken().then(function (tk) {
+          if (!tk) throw new Error('no token');
+          LS.set('bf_push', tk); pov.classList.remove('on'); openApp(tk);   // الصفحة تتفتح تاني بالرقم وتسجّله
+        }).catch(function (er) { m.textContent = 'حصلت مشكلة: ' + (er && er.message || er) + '. ابعت صورة للمشرف.'; on.textContent = 'جرّب تاني'; on.disabled = false; });
+      });
+    };
+  }
+
   function askView() {
     ui.innerHTML = '<div class="scr">' + ICON + '<h1>شغّل الإشعارات</h1>' +
       '<p>عشان يوصلك تنبيه أول ما تيجي شكوى عليك أو رسالة من المشرف، حتى والأبلكيشن مقفول.</p>' +
@@ -125,6 +153,7 @@
     var m = e.data;
     if (m.bf === 'tok' && m.t) { LS.set('bf_tok', m.t); }
     else if (m.bf === 'd' && m.t && m.t === LS.get('bf_tok')) { try { LS.set('bf_d', JSON.stringify(m.d)); } catch (x) {} }
+    else if (m.bf === 'askpush') { pushOverlay(); }
     else if (m.bf === 'out') { try { localStorage.removeItem('bf_tok'); localStorage.removeItem('bf_d'); } catch (x) {} }
     else if (m.bf === 'ready') {
       var d = null; try { d = JSON.parse(LS.get('bf_d') || 'null'); } catch (x) {}
