@@ -12,6 +12,8 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -42,8 +44,6 @@
 <main id="ui"></main>
 <iframe id="frame" title="شكاوي بريدفاست" allow="clipboard-write"></iframe>
 
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
 <script>
 (function () {
   var C = window.BF_CONFIG || {}, ui = document.getElementById('ui'), fr = document.getElementById('frame');
@@ -53,7 +53,9 @@
   var isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   var standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   var canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-  var fbReady = !!(C.firebase && C.firebase.apiKey && C.firebase.appId && C.vapidKey && window.firebase);
+  var fbReady = !!(C.firebase && C.firebase.apiKey && C.firebase.appId && C.vapidKey);
+  function loadJs(u) { return new Promise(function (ok, no) { var x = document.createElement('script'); x.src = u; x.onload = ok; x.onerror = no; document.head.appendChild(x); }); }
+  function loadFb() { if (window.firebase && firebase.messaging) return Promise.resolve(); var b = 'https:\/\/www.gstatic.com/firebasejs/10.12.2/'; return loadJs(b + 'firebase-app-compat.js').then(function () { return loadJs(b + 'firebase-messaging-compat.js'); }); }
   var ICON = '<img class="ic" src="icon-180.png" alt="">';
   var SHARE = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
   var PLUS = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>';
@@ -79,12 +81,18 @@
   }
 
   function getToken() {
-    return navigator.serviceWorker.register('sw.js').then(function (reg) {
+    return Promise.all([navigator.serviceWorker.register('sw.js'), loadFb()]).then(function (a) { var reg = a[0];
       if (!firebase.apps.length) firebase.initializeApp(C.firebase);
       return firebase.messaging().getToken({ vapidKey: C.vapidKey, serviceWorkerRegistration: reg });
     });
   }
   function withToken() {
+    var old = LS.get('bf_push');
+    if (old) {   // أسرع: نفتح على طول بالرقم المحفوظ، ونجدّده من ورا من غير ما نستنى
+      openApp(old);
+      setTimeout(function () { getToken().then(function (t) { if (t && t !== old) LS.set('bf_push', t); }, function () {}); }, 4000);
+      return;
+    }
     var done = false, fin = function (t) { if (done) return; done = true; if (t) LS.set('bf_push', t); openApp(t || LS.get('bf_push') || ''); };
     setTimeout(function () { fin(''); }, 7000);   // لو Firebase اتأخر، نفتح بالرقم القديم
     getToken().then(fin, function () { fin(''); });
